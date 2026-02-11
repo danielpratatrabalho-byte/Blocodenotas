@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<title>Bloco de Notas Pro - Gmail Login</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<style>
+:root{
+    --bg:#0f172a;
+    --panel:#111827;
+    --card:#1f2937;
+    --text:#e5e7eb;
+    --muted:#9ca3af;
+    --accent:#38bdf8;
+    --danger:#ef4444;
+}
+
+*{box-sizing:border-box;}
+
+body{
+    margin:0;
+    font-family:"Segoe UI",sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    display:flex;
+    height:100vh;
+}
+
+#login{
+    margin:auto;
+    background:var(--panel);
+    padding:40px;
+    border-radius:15px;
+    text-align:center;
+    box-shadow:0 0 40px #0008;
+}
+
+#login button{
+    background:#fff;
+    color:#000;
+    border:none;
+    padding:12px 20px;
+    border-radius:8px;
+    cursor:pointer;
+    font-size:15px;
+}
+
+.app{display:none;width:100%;height:100%;}
+
+.sidebar{
+    width:260px;
+    background:var(--panel);
+    display:flex;
+    flex-direction:column;
+}
+
+.notes-list{flex:1;overflow-y:auto;}
+
+.note-item{padding:12px;border-bottom:1px solid #0003;cursor:pointer;}
+.note-item:hover{background:var(--card);}
+.note-item.active{background:var(--accent);color:white;}
+
+.controls{padding:10px;display:flex;gap:5px;}
+
+button{flex:1;padding:8px;border:none;border-radius:6px;cursor:pointer;}
+
+.btn-add{background:var(--accent);color:white;}
+.btn-del{background:var(--danger);color:white;}
+
+.main{flex:1;display:flex;flex-direction:column;}
+
+.topbar{background:var(--panel);padding:10px;display:flex;gap:10px;}
+
+input.title{flex:1;background:var(--card);border:none;color:var(--text);padding:8px;border-radius:6px;outline:none;}
+
+textarea{flex:1;background:var(--bg);color:var(--text);border:none;resize:none;padding:15px;font-size:15px;outline:none;}
+
+.footer{background:var(--panel);padding:6px;text-align:center;font-size:12px;color:var(--muted);}
+</style>
+</head>
+<body>
+
+<div id="login">
+    <h2>📝 Bloco de Notas Pro</h2>
+    <p>Login com Gmail</p>
+    <button onclick="loginGoogle()">Entrar com Google</button>
+</div>
+
+<div class="app" id="app">
+    <div class="sidebar">
+        <h3 style="text-align:center;padding:10px;">Notas</h3>
+        <div class="notes-list" id="lista"></div>
+        <div class="controls">
+            <button class="btn-add" onclick="novaNota()">+ Nova</button>
+            <button class="btn-del" onclick="apagarNota()">🗑</button>
+        </div>
+    </div>
+
+    <div class="main">
+        <div class="topbar">
+            <input class="title" id="titulo" placeholder="Título da nota">
+            <button onclick="logout()">Sair</button>
+        </div>
+        <textarea id="texto" placeholder="Escreve aqui..."></textarea>
+        <div class="footer">Sincronizado na cloud ☁️ · Login Google</div>
+    </div>
+</div>
+
+<script>
+// CONFIG FIREBASE (troca pelos teus dados)
+const firebaseConfig = {
+  apiKey: "AIzaSyAnROuP6oDxQ8oMmwAyjouyjm2PLr_sq6g",
+  authDomain: "blocodenotas-960d3.firebaseapp.com",
+  projectId: "blocodenotas-960d3",
+  storageBucket: "blocodenotas-960d3.firebasestorage.app",
+  messagingSenderId: "133149759334",
+  appId: "1:133149759334:web:9ec95788449e32aad95aa7",
+  measurementId: "G-GM0VYQF7SJ"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+let user = null;
+let notas = [];
+let atual = null;
+
+function loginGoogle(){
+    const provider = new firebase.auth.GoogleAuthProvider();
+    auth.signInWithPopup(provider);
+}
+
+function logout(){ auth.signOut(); }
+
+auth.onAuthStateChanged(u=>{
+    if(u){
+        user = u;
+        document.getElementById('login').style.display='none';
+        document.getElementById('app').style.display='flex';
+        carregarNotas();
+    } else {
+        user=null;
+        document.getElementById('login').style.display='block';
+        document.getElementById('app').style.display='none';
+    }
+});
+
+function carregarNotas(){
+    db.collection("users").doc(user.uid).collection("notas")
+    .onSnapshot(snap=>{
+        notas=[];
+        snap.forEach(doc=>notas.push({id:doc.id,...doc.data()}));
+        render();
+        if(notas.length>0) abrir(0);
+    });
+}
+
+function render(){
+    const lista=document.getElementById("lista");
+    lista.innerHTML="";
+    notas.forEach((n,i)=>{
+        const d=document.createElement("div");
+        d.className="note-item"+(i===atual?" active":"");
+        d.innerText=n.titulo||"(Sem título)";
+        d.onclick=()=>abrir(i);
+        lista.appendChild(d);
+    });
+}
+
+function novaNota(){
+    db.collection("users").doc(user.uid).collection("notas").add({
+        titulo:"Nova Nota",
+        texto:""
+    });
+}
+
+function abrir(i){
+    atual=i;
+    titulo.value=notas[i].titulo;
+    texto.value=notas[i].texto;
+    render();
+}
+
+function apagarNota(){
+    if(atual===null) return;
+    if(confirm("Apagar nota?")){
+        db.collection("users").doc(user.uid).collection("notas").doc(notas[atual].id).delete();
+        atual=null;
+        titulo.value="";
+        texto.value="";
+    }
+}
+
+setInterval(()=>{
+    if(atual!==null){
+        db.collection("users").doc(user.uid).collection("notas").doc(notas[atual].id).update({
+            titulo:titulo.value,
+            texto:texto.value
+        });
+    }
+},800);
+</script>
+
+</body>
+</html>
